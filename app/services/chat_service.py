@@ -15,6 +15,24 @@ from app.services.rag_service import RAGService
 class ChatService:
     
     @staticmethod
+    def _build_context_and_levels(grade: Grade | None, subject: Subject | None):
+        """Extract grade_level, subject_name, and system_context for regular and TCF programs"""
+        subject_name = subject.name if subject else "various subjects"
+        if grade and (grade.display_name == "TCF" or (subject and "TCF" in subject.name)):
+            tcf_level = 1
+            if subject and "level" in subject.name.lower():
+                import re
+                m = re.search(r'\d+', subject.name)
+                if m:
+                    tcf_level = int(m.group(0))
+            grade_level = tcf_level
+            system_context = f"You are a tutor helping a student with {subject_name} in the TCF curriculum. Provide clear, educational responses."
+        else:
+            grade_level = grade.level if grade else "unknown"
+            system_context = f"You are a tutor helping a {grade_level}th grade student with {subject_name}. Provide clear, educational responses."
+        return grade_level, subject_name, system_context
+
+    @staticmethod
     def create_session(db: Session, user: User, subject_id: UUID, grade_id: UUID) -> ChatSession:
         """Create a new chat session with subject and grade"""
         
@@ -98,10 +116,8 @@ class ChatService:
         subject = db.query(Subject).filter(Subject.id == session.subject_id).first()
         grade = db.query(Grade).filter(Grade.id == session.grade_id).first()
         
-        # Build system context
-        grade_level = grade.level if grade else "unknown"
-        subject_name = subject.name if subject else "various subjects"
-        system_context = f"You are a tutor helping a {grade_level}th grade student with {subject_name}. Provide clear, educational responses."
+        # Build system context and determine grade/subject context
+        grade_level, subject_name, system_context = ChatService._build_context_and_levels(grade, subject)
         
         # Get previous Q&A pairs for context
         previous_qa = db.query(ChatMessage)\
@@ -115,6 +131,10 @@ class ChatService:
             chat_history.append({"role": "user", "content": qa.prompt})
             chat_history.append({"role": "assistant", "content": qa.response})
         
+        # Determine program type
+        is_tcf = bool(grade and (grade.display_name == "TCF" or (subject and "TCF" in subject.name)))
+        program = "TCF" if is_tcf else "REGULAR"
+
         # Call RAG service with selected grade + subject from this chat session
         rag_service = RAGService()
         rag_result = await rag_service.get_answer(
@@ -123,9 +143,11 @@ class ChatService:
             system_context=system_context,
             session_id=str(session.id),
             subject_id=str(subject.id) if subject else None,
-            subject_name=subject.name if subject else None,
+            subject_name=subject_name,
             grade_id=str(grade.id) if grade else None,
-            grade_level=grade.level if grade else None,
+            grade_level=grade_level if isinstance(grade_level, int) else (grade.level if grade else None),
+            grade_name=grade.display_name if grade else None,
+            program=program,
         )
         response = rag_result.get("answer", "")
         figures = rag_result.get("figures", [])
@@ -233,9 +255,8 @@ class ChatService:
         subject = db.query(Subject).filter(Subject.id == session.subject_id).first()
         grade = db.query(Grade).filter(Grade.id == session.grade_id).first()
         
-        grade_level = grade.level if grade else "unknown"
-        subject_name = subject.name if subject else "various subjects"
-        system_context = f"You are a tutor helping a {grade_level}th grade student with {subject_name}. Provide clear, educational responses."
+        # Build system context and determine grade/subject context
+        grade_level, subject_name, system_context = ChatService._build_context_and_levels(grade, subject)
         
         # Save current response to previous_responses
         previous_responses = qa.previous_responses or []
@@ -245,6 +266,10 @@ class ChatService:
             "created_at": datetime.utcnow().isoformat()
         })
         
+        # Determine program type
+        is_tcf = bool(grade and (grade.display_name == "TCF" or (subject and "TCF" in subject.name)))
+        program = "TCF" if is_tcf else "REGULAR"
+
         # Call RAG service for new response with the same selected grade + subject
         rag_service = RAGService()
         rag_result = await rag_service.get_answer(
@@ -253,9 +278,11 @@ class ChatService:
             system_context=system_context,
             session_id=str(session.id),
             subject_id=str(subject.id) if subject else None,
-            subject_name=subject.name if subject else None,
+            subject_name=subject_name,
             grade_id=str(grade.id) if grade else None,
-            grade_level=grade.level if grade else None,
+            grade_level=grade_level if isinstance(grade_level, int) else (grade.level if grade else None),
+            grade_name=grade.display_name if grade else None,
+            program=program,
         )
         new_response = rag_result.get("answer", "")
         figures = rag_result.get("figures", [])

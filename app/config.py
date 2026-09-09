@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     # RAG API
     RAG_API_URL: str
     RAG_API_KEY: str
+    TCF_RAG_API_URL: str | None = None
+    TCF_RAG_API_KEY: str | None = None
 
     # Google OAuth
     GOOGLE_CLIENT_ID: str

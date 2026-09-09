@@ -25,6 +25,10 @@ def seed_subjects():
         {"name": "Pakistan Studies", "icon": "🇵🇰", "color": "#F97316", "is_active": True},
         {"name": "Islamic Studies", "icon": "🕌", "color": "#A855F7", "is_active": True},
         {"name": "Tarjuma tul Quran", "icon": "📖", "color": "#D97706", "is_active": True},
+        {"name": "TCF Level 1", "icon": "📖", "color": "#00687a", "is_active": True},
+        {"name": "TCF Level 2", "icon": "📖", "color": "#00687a", "is_active": True},
+        {"name": "TCF Level 3", "icon": "📖", "color": "#00687a", "is_active": True},
+        {"name": "TCF Level 4", "icon": "📖", "color": "#00687a", "is_active": True},
     ]
     
     db = SessionLocal()
@@ -43,6 +47,7 @@ def seed_grades():
         {"level": 10, "display_name": "Grade 10"},
         {"level": 11, "display_name": "Grade 11"},
         {"level": 12, "display_name": "Grade 12"},
+        {"level": 0, "display_name": "TCF"},
     ]
     
     db = SessionLocal()
