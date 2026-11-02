@@ -234,3 +234,32 @@ async def delete_session(
     current_user: User = Depends(get_current_user)
 ):
     return ChatService.delete_session(db, session_id, current_user)
+
+# Optional lesson downloads; existing chat/RAG routing remains unchanged.
+@router.get("/messages/{message_id}/download/{file_format}")
+async def download_lesson(
+    message_id: UUID,
+    file_format: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.models.chat_messages import ChatMessage
+    from app.models.chat_sessions import ChatSession
+    from app.services.learning_download import requested_format, export_existing_answer
+    from fastapi.responses import Response
+
+    if file_format not in ("pdf", "docx"):
+        raise HTTPException(status_code=404, detail="Unsupported download type")
+    message = db.query(ChatMessage).join(ChatSession, ChatMessage.session_id == ChatSession.id).filter(
+        ChatMessage.id == message_id, ChatSession.user_id == current_user.id
+    ).first()
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if requested_format(message.prompt) != file_format:
+        raise HTTPException(status_code=400, detail="No matching download request for this message")
+    content = await export_existing_answer(file_format, message.prompt, message.response)
+    mimetype = "application/pdf" if file_format == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    return Response(content=content, media_type=mimetype, headers={
+        "Content-Disposition": f'attachment; filename="steamx_learning_notes.{file_format}"',
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"
+    })
