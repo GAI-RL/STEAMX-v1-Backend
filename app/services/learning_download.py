@@ -2,7 +2,10 @@
 import os
 import re
 import httpx
+import logging
 from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
 
 
 def requested_format(prompt: str):
@@ -28,8 +31,11 @@ async def export_existing_answer(file_format: str, question: str, answer: str) -
         "image_source": "none",
     }
     try:
+        # Ngrok free tunnels may return an HTML browser-warning page to API clients.
+        # Skip only that interstitial; do not change the existing RAG routing.
+        headers = {"ngrok-skip-browser-warning": "true"} if ".ngrok-free." in url.lower() else {}
         async with httpx.AsyncClient(timeout=90.0, follow_redirects=False) as client:
-            response = await client.post(url, json=payload)
+            response = await client.post(url, json=payload, headers=headers)
         response.raise_for_status()
         mime = response.headers.get("content-type", "").lower()
         if (file_format == "pdf" and "application/pdf" not in mime) or (file_format == "docx" and "wordprocessingml.document" not in mime):
@@ -38,4 +44,12 @@ async def export_existing_answer(file_format: str, question: str, answer: str) -
             raise ValueError("Generated document too large")
         return response.content
     except (httpx.HTTPError, ValueError) as exc:
+        # Log diagnostic metadata only; never print document contents or credentials.
+        upstream = locals().get("response")
+        logger.warning(
+            "Learning export failed: error=%s upstream_status=%s content_type=%s",
+            type(exc).__name__,
+            getattr(upstream, "status_code", "no response"),
+            upstream.headers.get("content-type", "") if upstream is not None else "",
+        )
         raise HTTPException(status_code=502, detail="Learning download service is temporarily unavailable") from exc
