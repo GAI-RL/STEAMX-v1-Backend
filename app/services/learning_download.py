@@ -47,9 +47,11 @@ async def export_existing_answer(file_format: str, question: str, answer: str) -
         # Log diagnostic metadata only; never print document contents or credentials.
         upstream = locals().get("response")
         logger.warning(
-            "Learning export failed: error=%s upstream_status=%s content_type=%s",
+            "Learning export failed: error=%s upstream_status=%s content_type=%s ngrok_error=%s upstream_server=%s",
             type(exc).__name__,
             getattr(upstream, "status_code", "no response"),
             upstream.headers.get("content-type", "") if upstream is not None else "",
+            upstream.headers.get("ngrok-error-code", "none") if upstream is not None else "no response",
+            upstream.headers.get("server", "unknown") if upstream is not None else "no response",
         )
         raise HTTPException(status_code=502, detail="Learning download service is temporarily unavailable") from exc
